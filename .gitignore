@@ -30,9 +30,12 @@ htmlcov/
 *.egg-info/
 
 # Local databases and runtime uploads
+data/
 questions.db
 *.sqlite
 *.sqlite3
+*.sqlite-*
+*.sqlite3-*
 *.db
 *.db-*
 uploads/
