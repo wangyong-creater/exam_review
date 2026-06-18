@@ -1,0 +1,56 @@
+# Local app/deployment state
+.vercel/
+.claude/
+.plan
+settings.json
+*.log
+*.pid
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local databases and runtime uploads
+questions.db
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+uploads/
+Django_Review Resources/
+Django_Review Resources.zip
+
+# Node / frontend build output
+node_modules/
+dist/
+build/
+.next/
+out/
+
+# Java / generic build output
+target/
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

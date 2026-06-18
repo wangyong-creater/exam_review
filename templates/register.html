@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>创建账号 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container auth-container">
+        <section class="auth-card">
+            <h1>创建本地账号</h1>
+            {% if first_user %}
+            <p class="subtitle">第一个账号会接管已有题库，后续账号互相隔离</p>
+            {% else %}
+            <p class="subtitle">新账号会从空题库开始，独立保存学习记录</p>
+            {% endif %}
+
+            {% if error %}
+            <div class="auth-error">{{ error }}</div>
+            {% endif %}
+
+            <form method="post" class="auth-form">
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <label for="username">用户名</label>
+                <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+
+                <label for="password">密码</label>
+                <input type="password" id="password" name="password" autocomplete="new-password" required>
+
+                <label for="password2">确认密码</label>
+                <input type="password" id="password2" name="password2" autocomplete="new-password" required>
+
+                <button type="submit" class="auth-submit">创建并进入</button>
+            </form>
+
+            {% if not first_user %}
+            <p class="auth-switch">已有账号？<a href="/login">去登录</a></p>
+            {% endif %}
+        </section>
+    </div>
+</body>
+</html>

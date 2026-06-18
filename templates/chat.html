@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI助手 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'chat' %}
+            {% include "_nav.html" %}
+            <h1>🤖 AI 学习助手</h1>
+            <p class="subtitle">有问题随时问，AI帮你解答</p>
+        </header>
+
+        <div class="chat-container">
+            <div class="chat-messages" id="chatMessages">
+                <div class="chat-msg ai-msg">
+                    <div class="msg-avatar">🤖</div>
+                    <div class="msg-content">你好！我是AI学习助手，有任何学科问题都可以问我。</div>
+                </div>
+            </div>
+
+            <div class="chat-input-area">
+                <textarea id="chatInput" placeholder="输入你的问题..." rows="2"></textarea>
+                <button id="sendBtn" onclick="sendMessage()">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatMessages = document.getElementById('chatMessages');
+        const chatInput = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('sendBtn');
+        let history = [];
+        let serverHasApiKey = false;
+
+        function getAiSettings() {
+            return JSON.parse(localStorage.getItem('ai_settings') || '{}');
+        }
+
+        // 检查是否配置了API
+        window.addEventListener('DOMContentLoaded', () => {
+            const settings = getAiSettings();
+            fetch('/api/server_settings')
+                .then(res => res.json())
+                .then(data => {
+                    serverHasApiKey = !!data.api_key;
+                    if (!settings.api_key && !serverHasApiKey) {
+                        appendMessage('ai', '⚠️ 你还没有配置 API Key，请先到 <a href="/settings" style="color:#4a6cf7">设置页面</a> 填写你的 API 信息。');
+                    }
+                })
+                .catch(() => {
+                    if (!settings.api_key) {
+                        appendMessage('ai', '⚠️ 你还没有配置 API Key，请先到 <a href="/settings" style="color:#4a6cf7">设置页面</a> 填写你的 API 信息。');
+                    }
+                });
+        });
+
+        chatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        function sendMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+
+            const settings = getAiSettings();
+            if (!settings.api_key && !serverHasApiKey) {
+                alert('请先到设置页面配置你的 API Key');
+                return;
+            }
+
+            appendMessage('user', message);
+            chatInput.value = '';
+            sendBtn.disabled = true;
+
+            const loadingId = appendMessage('ai', '<span class="loading"></span> 思考中...');
+
+            fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: message, history: history, ai_settings: settings })
+            })
+            .then(res => res.json())
+            .then(data => {
+                removeMessage(loadingId);
+                if (data.reply) {
+                    appendMessage('ai', data.reply);
+                    history.push({ role: 'user', content: message });
+                    history.push({ role: 'assistant', content: data.reply });
+                    if (history.length > 20) history = history.slice(-20);
+                } else {
+                    appendMessage('ai', '出错了: ' + (data.error || '未知错误'));
+                }
+            })
+            .catch(err => {
+                removeMessage(loadingId);
+                appendMessage('ai', '请求失败: ' + err.message);
+            })
+            .finally(() => {
+                sendBtn.disabled = false;
+                chatInput.focus();
+            });
+        }
+
+        let msgCounter = 0;
+        function appendMessage(role, content) {
+            const id = 'msg-' + (++msgCounter);
+            const div = document.createElement('div');
+            div.className = `chat-msg ${role === 'user' ? 'user-msg' : 'ai-msg'}`;
+            div.id = id;
+            div.innerHTML = `
+                <div class="msg-avatar">${role === 'user' ? '👤' : '🤖'}</div>
+                <div class="msg-content">${role === 'ai' ? content : escapeHtml(content)}</div>
+            `;
+            chatMessages.appendChild(div);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return id;
+        }
+
+        function removeMessage(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>答题 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'quiz' %}
+            {% include "_nav.html" %}
+            <h1>📝 答题模式</h1>
+            <div class="quiz-toolbar">
+                <div class="score-bar">
+                    <span>进度: <strong id="progressCount">0</strong> / {{ questions|length }}</span>
+                    <span>正确: <strong id="correctCount">0</strong></span>
+                    <span>错误: <strong id="wrongCount">0</strong></span>
+                </div>
+                <div class="mode-toggle">
+                    <button class="mode-btn active" id="modeAllBtn" onclick="setMode('all')">全部显示</button>
+                    <button class="mode-btn" id="modeSingleBtn" onclick="setMode('single')">单题模式</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 单题模式导航 -->
+        <div class="single-nav" id="singleNav" style="display:none;">
+            <button class="nav-arrow" id="prevBtn" onclick="prevQuestion()">← 上一题</button>
+            <span id="currentIndex">1 / {{ questions|length }}</span>
+            <button class="nav-arrow" id="nextBtn" onclick="nextQuestion()">下一题 →</button>
+        </div>
+
+        <div class="questions-container" id="questionsContainer">
+            {% for q in questions %}
+            <div class="question-card" id="question-{{ q.id }}" data-id="{{ q.id }}" data-type="{{ q.question_type }}" data-answer="{{ q.correct_answer or '' }}" data-index="{{ loop.index0 }}">
+                <div class="question-header">
+                    <span class="question-num">第 {{ loop.index }} 题</span>
+                    <span class="question-type-badge
+                        {% if q.question_type == 'choice' %}badge-choice
+                        {% elif q.question_type == 'fill' %}badge-fill
+                        {% else %}badge-judge{% endif %}">
+                        {% if q.question_type == 'choice' %}选择题
+                        {% elif q.question_type == 'fill' %}填空题
+                        {% else %}判断题{% endif %}
+                    </span>
+                    <button class="fav-btn {% if q.id in fav_ids %}fav-active{% endif %}" onclick="toggleFav({{ q.id }}, this)" title="收藏">⭐</button>
+                </div>
+
+                <div class="question-text">{{ q.question_text }}</div>
+
+                <!-- 选择题选项 -->
+                {% if q.question_type == 'choice' and q.options %}
+                <div class="options-group">
+                    {% for opt in q.options %}
+                    <button class="option-btn" data-value="{{ opt[0] }}" onclick="selectOption(this, {{ q.id }})">
+                        {{ opt }}
+                    </button>
+                    {% endfor %}
+                </div>
+                <button class="submit-fill-btn" onclick="confirmOption({{ q.id }})">确认提交</button>
+                {% endif %}
+
+                <!-- 判断题 -->
+                {% if q.question_type == 'judge' %}
+                <div class="options-group judge-group">
+                    <button class="option-btn judge-btn" data-value="对" onclick="selectOption(this, {{ q.id }})">✓ 对</button>
+                    <button class="option-btn judge-btn" data-value="错" onclick="selectOption(this, {{ q.id }})">✗ 错</button>
+                </div>
+                <button class="submit-fill-btn" onclick="confirmOption({{ q.id }})">确认提交</button>
+                {% endif %}
+
+                <!-- 填空题 -->
+                {% if q.question_type == 'fill' %}
+                <div class="fill-group">
+                    <input type="text" class="fill-input" id="fill-{{ q.id }}" placeholder="请输入答案...">
+                    <button class="submit-fill-btn" onclick="submitFill({{ q.id }})">提交</button>
+                </div>
+                {% endif %}
+
+                <!-- 结果和AI区域 -->
+                <div class="result-area" id="result-{{ q.id }}" style="display:none;">
+                    <div class="result-badge" id="resultBadge-{{ q.id }}"></div>
+                    <div class="answer-info" id="answerInfo-{{ q.id }}"></div>
+                </div>
+
+                <div class="ai-actions" id="aiActions-{{ q.id }}" style="display:none;">
+                    <button class="ai-btn ai-grade-btn" onclick="aiGrade({{ q.id }})">🤖 AI批改</button>
+                    <button class="ai-btn ai-explain-btn" onclick="aiExplain({{ q.id }})">💡 AI解析</button>
+                </div>
+
+                <div class="ai-response" id="aiResponse-{{ q.id }}" style="display:none;">
+                    <div class="ai-response-header">🤖 AI回复</div>
+                    <div class="ai-response-content" id="aiContent-{{ q.id }}"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+    <script>
+        // 单题模式
+        let currentMode = 'all';
+        let currentIdx = 0;
+        const cards = document.querySelectorAll('.question-card');
+        const totalCards = cards.length;
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('modeAllBtn').classList.toggle('active', mode === 'all');
+            document.getElementById('modeSingleBtn').classList.toggle('active', mode === 'single');
+            document.getElementById('singleNav').style.display = mode === 'single' ? 'flex' : 'none';
+
+            if (mode === 'all') {
+                cards.forEach(c => c.style.display = 'block');
+            } else {
+                showCard(currentIdx);
+            }
+        }
+
+        function showCard(idx) {
+            cards.forEach(c => c.style.display = 'none');
+            cards[idx].style.display = 'block';
+            document.getElementById('currentIndex').textContent = (idx + 1) + ' / ' + totalCards;
+            document.getElementById('prevBtn').disabled = idx === 0;
+            document.getElementById('nextBtn').disabled = idx === totalCards - 1;
+            cards[idx].scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function prevQuestion() {
+            if (currentIdx > 0) { currentIdx--; showCard(currentIdx); }
+        }
+
+        function nextQuestion() {
+            if (currentIdx < totalCards - 1) { currentIdx++; showCard(currentIdx); }
+        }
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            // 如果在输入框中，不触发快捷键
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+            const activeCard = currentMode === 'single' ? cards[currentIdx] : null;
+
+            // 数字键1-4 选择 A-D
+            if (e.key >= '1' && e.key <= '4') {
+                const idx = parseInt(e.key) - 1;
+                const target = activeCard || document.querySelector('.question-card:not(.submitted)');
+                if (target) {
+                    const options = target.querySelectorAll('.option-btn:not(.disabled)');
+                    if (options[idx]) options[idx].click();
+                }
+            }
+
+            // Enter 确认提交
+            if (e.key === 'Enter') {
+                const target = activeCard || document.querySelector('.question-card:not(.submitted)');
+                if (target) {
+                    const submitBtn = target.querySelector('.submit-fill-btn:not(:disabled)');
+                    if (submitBtn) submitBtn.click();
+                }
+            }
+
+            // 左右箭头 - 单题模式翻页
+            if (currentMode === 'single') {
+                if (e.key === 'ArrowLeft') prevQuestion();
+                if (e.key === 'ArrowRight') nextQuestion();
+            }
+        });
+    </script>
+</body>
+</html>

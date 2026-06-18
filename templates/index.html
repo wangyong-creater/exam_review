@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'index' %}
+            {% include "_nav.html" %}
+            <h1>📚 期末题库</h1>
+            <p class="subtitle">上传文档，智能识别题目，AI辅助批改</p>
+        </header>
+
+        {% if current_user %}
+        <!-- 上传区域 -->
+        <section class="upload-section">
+            <div class="upload-box" id="uploadBox">
+                <div class="upload-icon">📄</div>
+                <p>拖拽文件到此处，或点击选择文件</p>
+                <p class="upload-hint">支持 PDF、DOCX、PPTX、ZIP 格式</p>
+                <input type="file" id="fileInput" accept=".pdf,.docx,.pptx,.zip" hidden>
+            </div>
+            <div class="upload-progress" id="uploadProgress" style="display:none;">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <p class="progress-text" id="progressText">正在上传...</p>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- 搜索区域 -->
+        <section class="search-section">
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="🔍 搜索题目（输入关键词，至少2个字符）..." class="search-input">
+                <button class="search-btn" onclick="searchQuestions()">搜索</button>
+            </div>
+            <div class="search-results" id="searchResults" style="display:none;">
+                <div class="search-results-header">
+                    <span id="searchCount"></span>
+                    <button class="search-close-btn" onclick="closeSearch()">✕ 关闭</button>
+                </div>
+                <div class="questions-container" id="searchQuestionsContainer"></div>
+            </div>
+        </section>
+
+        <!-- 历史文档列表 -->
+        <section class="history-section">
+            <h2>📋 历史题库</h2>
+            {% if documents %}
+            <div class="doc-list">
+                {% for doc in documents %}
+                <div class="doc-item-row">
+                    <a href="/quiz/{{ doc.id }}" class="doc-item">
+                        <span class="doc-icon">📝</span>
+                        <span class="doc-name">{{ doc.filename }}</span>
+                        <span class="doc-time">{{ doc.upload_time }}</span>
+                    </a>
+                    {% if current_user and doc.user_id == current_user.id %}
+                    <button class="doc-delete-btn" onclick="deleteDoc({{ doc.id }}, '{{ doc.filename }}')" title="删除">🗑️</button>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-hint">还没有上传过文档，快来上传第一份吧！</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <script>
+        const uploadBox = document.getElementById('uploadBox');
+        const fileInput = document.getElementById('fileInput');
+        const uploadProgress = document.getElementById('uploadProgress');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+
+        if (uploadBox) {
+            uploadBox.addEventListener('click', () => fileInput.click());
+
+            uploadBox.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadBox.classList.add('drag-over');
+            });
+            uploadBox.addEventListener('dragleave', () => {
+                uploadBox.classList.remove('drag-over');
+            });
+            uploadBox.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadBox.classList.remove('drag-over');
+                const files = e.dataTransfer.files;
+                if (files.length > 0) uploadFile(files[0]);
+            });
+
+            fileInput.addEventListener('change', () => {
+                if (fileInput.files.length > 0) uploadFile(fileInput.files[0]);
+            });
+        }
+
+        function uploadFile(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['pdf', 'docx', 'pptx', 'zip'].includes(ext)) {
+                alert('不支持的文件格式，仅支持 PDF、DOCX、PPTX 和 ZIP');
+                return;
+            }
+
+            uploadBox.style.display = 'none';
+            uploadProgress.style.display = 'block';
+            progressText.textContent = '正在上传并解析文档...';
+            progressFill.style.width = '30%';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            setTimeout(() => { progressFill.style.width = '60%'; }, 500);
+            progressText.textContent = '正在用AI识别题目，请稍候...';
+
+            fetch('/upload', { method: 'POST', body: formData })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        progressFill.style.width = '100%';
+                        progressText.textContent = `识别完成！共 ${data.count} 道题目，正在跳转...`;
+                        setTimeout(() => {
+                            window.location.href = '/quiz/' + data.document_id;
+                        }, 1000);
+                    } else {
+                        alert('错误: ' + data.error);
+                        resetUpload();
+                    }
+                })
+                .catch(err => {
+                    alert('上传失败: ' + err.message);
+                    resetUpload();
+                });
+        }
+
+        function resetUpload() {
+            uploadBox.style.display = 'flex';
+            uploadProgress.style.display = 'none';
+            progressFill.style.width = '0%';
+            fileInput.value = '';
+        }
+
+        // 搜索功能
+        const searchInput = document.getElementById('searchInput');
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') searchQuestions();
+        });
+
+        function searchQuestions() {
+            const keyword = document.getElementById('searchInput').value.trim();
+            if (!keyword || keyword.length < 2) {
+                alert('搜索关键词至少需要2个字符');
+                return;
+            }
+
+            const resultsEl = document.getElementById('searchResults');
+            const container = document.getElementById('searchQuestionsContainer');
+            const countEl = document.getElementById('searchCount');
+
+            resultsEl.style.display = 'block';
+            container.innerHTML = '<p style="text-align:center;padding:20px;color:#999;">正在搜索...</p>';
+
+            fetch('/api/search?q=' + encodeURIComponent(keyword))
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        container.innerHTML = `<p style="text-align:center;padding:20px;color:#ea4335;">${data.error}</p>`;
+                        countEl.textContent = '';
+                        return;
+                    }
+                    countEl.textContent = `找到 ${data.count} 道相关题目`;
+                    if (!data.questions || data.questions.length === 0) {
+                        container.innerHTML = '<p style="text-align:center;padding:20px;color:#999;">未找到匹配的题目</p>';
+                        return;
+                    }
+                    renderSearchResults(data.questions, data.fav_ids || []);
+                })
+                .catch(err => {
+                    container.innerHTML = `<p style="text-align:center;padding:20px;color:#ea4335;">搜索失败: ${err.message}</p>`;
+                });
+        }
+
+        function closeSearch() {
+            document.getElementById('searchResults').style.display = 'none';
+            document.getElementById('searchQuestionsContainer').innerHTML = '';
+            document.getElementById('searchCount').textContent = '';
+        }
+
+        function renderSearchResults(questions, favIds) {
+            const container = document.getElementById('searchQuestionsContainer');
+            container.innerHTML = '';
+
+            questions.forEach((q, index) => {
+                const isFav = favIds.includes(q.id);
+                let optionsHtml = '';
+                if (q.question_type === 'choice' && q.options) {
+                    optionsHtml = '<div class="options-group">';
+                    q.options.forEach(opt => {
+                        optionsHtml += `<button class="option-btn">${escapeHtml(opt)}</button>`;
+                    });
+                    optionsHtml += '</div>';
+                }
+
+                const typeBadge = q.question_type === 'choice' ? 'badge-choice' : q.question_type === 'fill' ? 'badge-fill' : 'badge-judge';
+                const typeName = q.question_type === 'choice' ? '选择题' : q.question_type === 'fill' ? '填空题' : '判断题';
+
+                const card = document.createElement('div');
+                card.className = 'question-card';
+                card.innerHTML = `
+                    <div class="question-header">
+                        <span class="question-num">第 ${index + 1} 题</span>
+                        <span class="question-type-badge ${typeBadge}">${typeName}</span>
+                        <span class="doc-source">📄 ${escapeHtml(q.filename)}</span>
+                        <a href="/quiz/${q.document_id}" class="go-quiz-link" title="去答题">📝 去答题</a>
+                    </div>
+                    <div class="question-text">${escapeHtml(q.question_text)}</div>
+                    ${optionsHtml}
+                    ${q.correct_answer ? `<div class="answer-info" style="padding:10px;color:#888;">参考答案: ${escapeHtml(q.correct_answer)}</div>` : ''}
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function deleteDoc(docId, filename) {
+            if (!confirm(`确定删除「${filename}」吗？\n将同时删除该文档下所有题目和答题记录，此操作不可恢复。`)) return;
+
+            fetch('/api/document/' + docId, { method: 'DELETE' })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        location.reload();
+                    } else {
+                        alert('删除失败: ' + (data.error || '未知错误'));
+                    }
+                })
+                .catch(err => alert('请求失败: ' + err.message));
+        }
+    </script>
+</body>
+</html>

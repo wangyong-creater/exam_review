@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>随机刷题 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'random' %}
+            {% include "_nav.html" %}
+            <h1>🎲 随机刷题</h1>
+            <p class="subtitle">从所有题库中随机抽题，高效巩固</p>
+        </header>
+
+        <!-- 配置区 -->
+        <section class="random-config" id="randomConfig">
+            <div class="config-card">
+                <div class="config-row">
+                    <label>题目数量</label>
+                    <div class="config-options">
+                        <button class="config-btn active" data-count="10">10题</button>
+                        <button class="config-btn" data-count="20">20题</button>
+                        <button class="config-btn" data-count="30">30题</button>
+                        <button class="config-btn" data-count="0">全部</button>
+                    </div>
+                </div>
+                <div class="config-row">
+                    <label>题型筛选</label>
+                    <div class="config-options">
+                        <button class="config-btn active" data-type="">全部</button>
+                        <button class="config-btn" data-type="choice">选择题</button>
+                        <button class="config-btn" data-type="fill">填空题</button>
+                        <button class="config-btn" data-type="judge">判断题</button>
+                    </div>
+                </div>
+                <button class="start-btn" onclick="startRandom()">🚀 开始刷题</button>
+            </div>
+        </section>
+
+        <!-- 答题区（动态生成） -->
+        <div class="score-bar" id="scoreBar" style="display:none;">
+            <span>进度: <strong id="progressCount">0</strong> / <span id="totalCount">0</span></span>
+            <span>正确: <strong id="correctCount">0</strong></span>
+            <span>错误: <strong id="wrongCount">0</strong></span>
+            <button class="restart-btn" onclick="showConfig()">🔄 重新出题</button>
+        </div>
+
+        <div class="questions-container" id="questionsContainer"></div>
+    </div>
+
+    <script src="/static/app.js"></script>
+    <script>
+        let selectedCount = 10;
+        let selectedType = '';
+
+        // 配置按钮交互
+        document.querySelectorAll('.config-row').forEach(row => {
+            const btns = row.querySelectorAll('.config-btn');
+            btns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    btns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    if (btn.dataset.count !== undefined) {
+                        selectedCount = parseInt(btn.dataset.count) || 9999;
+                    }
+                    if (btn.dataset.type !== undefined) {
+                        selectedType = btn.dataset.type;
+                    }
+                });
+            });
+        });
+
+        function showConfig() {
+            document.getElementById('randomConfig').style.display = 'block';
+            document.getElementById('scoreBar').style.display = 'none';
+            document.getElementById('questionsContainer').innerHTML = '';
+            totalAnswered = 0; correctCount = 0; wrongCount = 0;
+            updateScore();
+        }
+
+        function startRandom() {
+            const settings = JSON.parse(localStorage.getItem('ai_settings') || '{}');
+            document.getElementById('randomConfig').style.display = 'none';
+            document.getElementById('scoreBar').style.display = 'flex';
+            document.getElementById('questionsContainer').innerHTML = '<p style="text-align:center;padding:40px;color:#999;">正在抽取题目...</p>';
+
+            fetch('/api/random_questions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ count: selectedCount, question_type: selectedType || null })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (!data.questions || data.questions.length === 0) {
+                    document.getElementById('questionsContainer').innerHTML = '<p style="text-align:center;padding:40px;color:#999;">题库中暂无题目，请先上传文档</p>';
+                    return;
+                }
+                document.getElementById('totalCount').textContent = data.questions.length;
+                renderQuestions(data.questions, data.fav_ids || []);
+            })
+            .catch(err => {
+                document.getElementById('questionsContainer').innerHTML = '<p style="text-align:center;padding:40px;color:#ea4335;">加载失败: ' + err.message + '</p>';
+            });
+        }
+
+        function renderQuestions(questions, favIds) {
+            const container = document.getElementById('questionsContainer');
+            container.innerHTML = '';
+
+            questions.forEach((q, index) => {
+                const isFav = favIds.includes(q.id);
+                let optionsHtml = '';
+
+                if (q.question_type === 'choice' && q.options) {
+                    optionsHtml = '<div class="options-group">';
+                    q.options.forEach(opt => {
+                        optionsHtml += `<button class="option-btn" data-value="${opt[0]}" onclick="selectOption(this, ${q.id})">${escapeHtml(opt)}</button>`;
+                    });
+                    optionsHtml += '</div>';
+                    optionsHtml += `<button class="submit-fill-btn" onclick="confirmOption(${q.id})">确认提交</button>`;
+                } else if (q.question_type === 'judge') {
+                    optionsHtml = `
+                        <div class="options-group judge-group">
+                            <button class="option-btn judge-btn" data-value="对" onclick="selectOption(this, ${q.id})">✓ 对</button>
+                            <button class="option-btn judge-btn" data-value="错" onclick="selectOption(this, ${q.id})">✗ 错</button>
+                        </div>
+                        <button class="submit-fill-btn" onclick="confirmOption(${q.id})">确认提交</button>`;
+                } else if (q.question_type === 'fill') {
+                    optionsHtml = `
+                        <div class="fill-group">
+                            <input type="text" class="fill-input" id="fill-${q.id}" placeholder="请输入答案...">
+                            <button class="submit-fill-btn" onclick="submitFill(${q.id})">提交</button>
+                        </div>`;
+                }
+
+                const typeBadge = q.question_type === 'choice' ? 'badge-choice' : q.question_type === 'fill' ? 'badge-fill' : 'badge-judge';
+                const typeName = q.question_type === 'choice' ? '选择题' : q.question_type === 'fill' ? '填空题' : '判断题';
+
+                const card = document.createElement('div');
+                card.className = 'question-card';
+                card.id = 'question-' + q.id;
+                card.dataset.id = q.id;
+                card.dataset.type = q.question_type;
+                card.dataset.answer = q.correct_answer || '';
+                card.innerHTML = `
+                    <div class="question-header">
+                        <span class="question-num">第 ${index + 1} 题</span>
+                        <span class="question-type-badge ${typeBadge}">${typeName}</span>
+                        <span class="doc-source">📄 ${escapeHtml(q.filename)}</span>
+                        <button class="fav-btn ${isFav ? 'fav-active' : ''}" onclick="toggleFav(${q.id}, this)" title="收藏">⭐</button>
+                    </div>
+                    <div class="question-text">${escapeHtml(q.question_text)}</div>
+                    ${optionsHtml}
+                    <div class="result-area" id="result-${q.id}" style="display:none;">
+                        <div class="result-badge" id="resultBadge-${q.id}"></div>
+                        <div class="answer-info" id="answerInfo-${q.id}"></div>
+                    </div>
+                    <div class="ai-actions" id="aiActions-${q.id}" style="display:none;">
+                        <button class="ai-btn ai-grade-btn" onclick="aiGrade(${q.id})">🤖 AI批改</button>
+                        <button class="ai-btn ai-explain-btn" onclick="aiExplain(${q.id})">💡 AI解析</button>
+                    </div>
+                    <div class="ai-response" id="aiResponse-${q.id}" style="display:none;">
+                        <div class="ai-response-header">🤖 AI回复</div>
+                        <div class="ai-response-content" id="aiContent-${q.id}"></div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>

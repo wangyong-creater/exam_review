@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>错题本 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'mistakes' %}
+            {% include "_nav.html" %}
+            <h1>❌ 错题本</h1>
+            <p class="subtitle">专攻薄弱点，把错题逐个击破</p>
+            {% if questions %}
+            <div class="score-bar">
+                <span>共 <strong>{{ questions|length }}</strong> 道错题</span>
+            </div>
+            {% endif %}
+        </header>
+
+        {% if questions %}
+        <div class="questions-container" id="questionsContainer">
+            {% for q in questions %}
+            <div class="question-card" id="question-{{ q.id }}" data-id="{{ q.id }}" data-type="{{ q.question_type }}" data-answer="{{ q.correct_answer or '' }}">
+                <div class="question-header">
+                    <span class="question-num">第 {{ loop.index }} 题</span>
+                    <span class="question-type-badge
+                        {% if q.question_type == 'choice' %}badge-choice
+                        {% elif q.question_type == 'fill' %}badge-fill
+                        {% else %}badge-judge{% endif %}">
+                        {% if q.question_type == 'choice' %}选择题
+                        {% elif q.question_type == 'fill' %}填空题
+                        {% else %}判断题{% endif %}
+                    </span>
+                    <span class="doc-source">📄 {{ q.filename }}</span>
+                    <span class="wrong-count-badge">错 {{ q.wrong_count }} 次</span>
+                    <button class="fav-btn {% if q.id in fav_ids %}fav-active{% endif %}" onclick="toggleFav({{ q.id }}, this)" title="收藏">⭐</button>
+                </div>
+
+                <div class="question-text">{{ q.question_text }}</div>
+
+                {% if q.question_type == 'choice' and q.options %}
+                <div class="options-group">
+                    {% for opt in q.options %}
+                    <button class="option-btn" data-value="{{ opt[0] }}" onclick="selectOption(this, {{ q.id }})">{{ opt }}</button>
+                    {% endfor %}
+                </div>
+                <button class="submit-fill-btn" onclick="confirmOption({{ q.id }})">确认提交</button>
+                {% endif %}
+
+                {% if q.question_type == 'judge' %}
+                <div class="options-group judge-group">
+                    <button class="option-btn judge-btn" data-value="对" onclick="selectOption(this, {{ q.id }})">✓ 对</button>
+                    <button class="option-btn judge-btn" data-value="错" onclick="selectOption(this, {{ q.id }})">✗ 错</button>
+                </div>
+                <button class="submit-fill-btn" onclick="confirmOption({{ q.id }})">确认提交</button>
+                {% endif %}
+
+                {% if q.question_type == 'fill' %}
+                <div class="fill-group">
+                    <input type="text" class="fill-input" id="fill-{{ q.id }}" placeholder="请输入答案...">
+                    <button class="submit-fill-btn" onclick="submitFill({{ q.id }})">提交</button>
+                </div>
+                {% endif %}
+
+                <div class="result-area" id="result-{{ q.id }}" style="display:none;">
+                    <div class="result-badge" id="resultBadge-{{ q.id }}"></div>
+                    <div class="answer-info" id="answerInfo-{{ q.id }}"></div>
+                </div>
+
+                <div class="ai-actions" id="aiActions-{{ q.id }}" style="display:none;">
+                    <button class="ai-btn ai-grade-btn" onclick="aiGrade({{ q.id }})">🤖 AI批改</button>
+                    <button class="ai-btn ai-explain-btn" onclick="aiExplain({{ q.id }})">💡 AI解析</button>
+                </div>
+
+                <div class="ai-response" id="aiResponse-{{ q.id }}" style="display:none;">
+                    <div class="ai-response-header">🤖 AI回复</div>
+                    <div class="ai-response-content" id="aiContent-{{ q.id }}"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">🎉</div>
+            <p class="empty-hint">没有错题！继续保持！</p>
+            <a href="/" class="empty-action">去做题</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

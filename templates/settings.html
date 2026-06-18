@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设置 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'settings' %}
+            {% include "_nav.html" %}
+            <h1>⚙️ 设置</h1>
+            <p class="subtitle">配置你自己的 AI 服务，可保存在浏览器或当前账号中</p>
+        </header>
+
+        <section class="settings-section">
+            <div class="settings-card">
+                <div class="setting-item">
+                    <label for="apiKey">API Key</label>
+                    <input type="password" id="apiKey" placeholder="输入你的 API Key">
+                    <button class="toggle-eye" onclick="togglePassword()">👁️</button>
+                </div>
+
+                <div class="setting-item">
+                    <label for="baseUrl">API 地址 (Base URL)</label>
+                    <input type="text" id="baseUrl" placeholder="https://api.deepseek.com/v1">
+                    <p class="setting-hint">常用地址：DeepSeek: https://api.deepseek.com/v1 | OpenAI: https://api.openai.com/v1</p>
+                </div>
+
+                <div class="setting-item">
+                    <label for="model">模型名称</label>
+                    <input type="text" id="model" placeholder="deepseek-chat">
+                    <p class="setting-hint">常用模型：deepseek-chat | deepseek-reasoner | gpt-4o | gpt-3.5-turbo</p>
+                </div>
+
+                <div class="settings-actions">
+                    <button class="save-btn" onclick="saveSettings()">💾 本地保存</button>
+                    <button class="save-btn" onclick="saveToServer()" style="background:#34a853;">🖥️ 保存到当前账号</button>
+                    <button class="test-btn" onclick="loadFromServer()">📥 加载账号设置</button>
+                    <button class="test-btn" onclick="testConnection()">🔗 测试连接</button>
+                </div>
+
+                <div class="settings-result" id="settingsResult" style="display:none;"></div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // 页面加载时从 localStorage 读取，同时尝试加载当前账号设置
+        window.addEventListener('DOMContentLoaded', () => {
+            const settings = JSON.parse(localStorage.getItem('ai_settings') || '{}');
+            document.getElementById('apiKey').value = settings.api_key || '';
+            document.getElementById('baseUrl').value = settings.base_url || 'https://api.deepseek.com/v1';
+            document.getElementById('model').value = settings.model || 'deepseek-chat';
+
+            // 尝试加载当前账号的服务器端设置
+            fetch('/api/server_settings')
+                .then(res => res.json())
+                .then(data => {
+                    if (!settings.api_key && data.api_key) {
+                        document.getElementById('apiKey').placeholder = '当前账号已配置: ' + data.api_key;
+                    }
+                    if (!settings.base_url && data.base_url) {
+                        document.getElementById('baseUrl').placeholder = data.base_url;
+                    }
+                    if (!settings.model && data.model) {
+                        document.getElementById('model').placeholder = data.model;
+                    }
+                })
+                .catch(() => {});
+        });
+
+        function togglePassword() {
+            const input = document.getElementById('apiKey');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        function saveSettings() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const baseUrl = document.getElementById('baseUrl').value.trim();
+            const model = document.getElementById('model').value.trim();
+
+            if (!apiKey) { showResult('error', 'API Key 不能为空'); return; }
+            if (!baseUrl) { showResult('error', 'API 地址不能为空'); return; }
+            if (!model) { showResult('error', '模型名称不能为空'); return; }
+
+            const settings = { api_key: apiKey, base_url: baseUrl, model: model };
+            localStorage.setItem('ai_settings', JSON.stringify(settings));
+            showResult('success', '✓ 设置已保存到本地浏览器');
+        }
+
+        function saveToServer() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const baseUrl = document.getElementById('baseUrl').value.trim();
+            const model = document.getElementById('model').value.trim();
+
+            if (!apiKey) { showResult('error', 'API Key 不能为空'); return; }
+            if (!baseUrl) { showResult('error', 'API 地址不能为空'); return; }
+            if (!model) { showResult('error', '模型名称不能为空'); return; }
+
+            showResult('info', '<span class="loading"></span> 正在保存到当前账号...');
+
+            fetch('/api/server_settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ api_key: apiKey, base_url: baseUrl, model: model })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showResult('success', '✓ 设置已保存到当前账号');
+                } else {
+                    showResult('error', '✗ 保存失败: ' + (data.error || '未知错误'));
+                }
+            })
+            .catch(err => {
+                showResult('error', '✗ 请求失败: ' + err.message);
+            });
+        }
+
+        function loadFromServer() {
+            showResult('info', '<span class="loading"></span> 正在加载当前账号设置...');
+            fetch('/api/server_settings')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.api_key && !data.api_key.includes('****')) {
+                        document.getElementById('apiKey').value = data.api_key;
+                    }
+                    if (data.base_url) {
+                        document.getElementById('baseUrl').value = data.base_url;
+                    }
+                    if (data.model) {
+                        document.getElementById('model').value = data.model;
+                    }
+                    showResult('success', '✓ 已加载当前账号设置');
+                })
+                .catch(err => {
+                    showResult('error', '✗ 加载失败: ' + err.message);
+                });
+        }
+
+        function testConnection() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const baseUrl = document.getElementById('baseUrl').value.trim();
+            const model = document.getElementById('model').value.trim();
+
+            if (!apiKey) { showResult('error', '请先填写 API Key'); return; }
+
+            showResult('info', '<span class="loading"></span> 正在测试连接...');
+
+            fetch('/api/test_connection', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ai_settings: { api_key: apiKey, base_url: baseUrl, model: model }
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showResult('success', '✓ 连接成功！AI回复: ' + data.reply);
+                } else {
+                    showResult('error', '✗ 连接失败: ' + data.error);
+                }
+            })
+            .catch(err => {
+                showResult('error', '✗ 请求失败: ' + err.message);
+            });
+        }
+
+        function showResult(type, message) {
+            const el = document.getElementById('settingsResult');
+            el.style.display = 'block';
+            el.className = 'settings-result result-' + type;
+            el.innerHTML = message;
+        }
+    </script>
+</body>
+</html>

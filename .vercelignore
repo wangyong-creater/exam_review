@@ -1,0 +1,11 @@
+.claude
+.vercel
+__pycache__
+*.pyc
+.plan
+Django_Review Resources
+Django_Review Resources.zip
+uploads
+settings.json
+*.log
+*.pid

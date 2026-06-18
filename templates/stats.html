@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>统计 - 期末题库</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            {% set active_page = 'stats' %}
+            {% include "_nav.html" %}
+            <h1>📊 复习统计</h1>
+            <p class="subtitle">了解自己的学习进度和薄弱环节</p>
+        </header>
+
+        <!-- 总览卡片 -->
+        <section class="stats-overview">
+            <div class="stat-card">
+                <div class="stat-number">{{ stats.total_questions }}</div>
+                <div class="stat-label">总题目数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">{{ stats.answered_questions }}</div>
+                <div class="stat-label">已做题目</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">{{ stats.total_attempts }}</div>
+                <div class="stat-label">总答题次数</div>
+            </div>
+            <div class="stat-card stat-card-accent">
+                <div class="stat-number">
+                    {% if stats.total_attempts > 0 %}
+                    {{ "%.0f"|format(stats.correct_attempts / stats.total_attempts * 100) }}%
+                    {% else %}--{% endif %}
+                </div>
+                <div class="stat-label">总正确率</div>
+            </div>
+        </section>
+
+        <!-- 各题型正确率 -->
+        {% if stats.by_type %}
+        <section class="stats-section">
+            <h2>📝 各题型正确率</h2>
+            <div class="chart-bars">
+                {% for t in stats.by_type %}
+                <div class="chart-row">
+                    <span class="chart-label">
+                        {% if t.question_type == 'choice' %}选择题
+                        {% elif t.question_type == 'fill' %}填空题
+                        {% else %}判断题{% endif %}
+                    </span>
+                    <div class="chart-bar-bg">
+                        <div class="chart-bar-fill" style="width: {{ (t.correct / t.attempts * 100) if t.attempts > 0 else 0 }}%"></div>
+                    </div>
+                    <span class="chart-value">{{ "%.0f"|format(t.correct / t.attempts * 100) if t.attempts > 0 else 0 }}%</span>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- 各文档正确率 -->
+        {% if stats.by_document %}
+        <section class="stats-section">
+            <h2>📄 各文档掌握情况</h2>
+            <div class="chart-bars">
+                {% for d in stats.by_document %}
+                <div class="chart-row">
+                    <span class="chart-label" title="{{ d.filename }}">{{ d.filename[:20] }}{% if d.filename|length > 20 %}...{% endif %}</span>
+                    <div class="chart-bar-bg">
+                        {% if d.attempts and d.attempts > 0 %}
+                        <div class="chart-bar-fill" style="width: {{ (d.correct / d.attempts * 100) }}%"></div>
+                        {% else %}
+                        <div class="chart-bar-fill chart-bar-empty" style="width: 100%"></div>
+                        {% endif %}
+                    </div>
+                    <span class="chart-value">
+                        {% if d.attempts and d.attempts > 0 %}
+                        {{ "%.0f"|format(d.correct / d.attempts * 100) }}%
+                        {% else %}未做{% endif %}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- 近7天答题趋势 -->
+        {% if stats.daily %}
+        <section class="stats-section">
+            <h2>📈 近7天答题趋势</h2>
+            <div class="daily-chart">
+                {% for day in stats.daily %}
+                <div class="daily-bar-group">
+                    <div class="daily-bar-wrapper">
+                        <div class="daily-bar" style="height: {{ [day.attempts * 3, 120] | min }}px;" title="答题 {{ day.attempts }} 次，正确 {{ day.correct }} 次">
+                            <div class="daily-bar-correct" style="height: {{ (day.correct / day.attempts * 100) if day.attempts > 0 else 0 }}%;"></div>
+                        </div>
+                    </div>
+                    <span class="daily-label">{{ day.day[5:] }}</span>
+                    <span class="daily-count">{{ day.attempts }}题</span>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if not stats.by_type and not stats.daily %}
+        <div class="empty-state">
+            <div class="empty-icon">📊</div>
+            <p class="empty-hint">还没有答题记录，快去做几道题吧！</p>
+            <a href="/" class="empty-action">去做题</a>
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>

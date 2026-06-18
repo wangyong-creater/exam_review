@@ -1,0 +1,15 @@
+<nav class="nav-bar">
+    <a href="/" class="nav-link {% if active_page == 'index' %}active{% endif %}">📚 题库</a>
+    <a href="/mistakes" class="nav-link {% if active_page == 'mistakes' %}active{% endif %}">❌ 错题本</a>
+    <a href="/favorites" class="nav-link {% if active_page == 'favorites' %}active{% endif %}">⭐ 收藏</a>
+    <a href="/random" class="nav-link {% if active_page == 'random' %}active{% endif %}">🎲 刷题</a>
+    <a href="/stats" class="nav-link {% if active_page == 'stats' %}active{% endif %}">📊 统计</a>
+    <a href="/chat" class="nav-link {% if active_page == 'chat' %}active{% endif %}">🤖 AI</a>
+    <a href="/settings" class="nav-link {% if active_page == 'settings' %}active{% endif %}">⚙️</a>
+    {% if current_user %}
+    <span class="nav-user">👤 {{ current_user.username }}</span>
+    <a href="/logout" class="nav-link nav-logout">退出</a>
+    {% else %}
+    <a href="/login" class="nav-link">登录</a>
+    {% endif %}
+</nav>
